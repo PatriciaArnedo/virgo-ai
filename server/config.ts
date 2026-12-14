@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 const environmentSchema = z.object({
   OPENAI_API_KEY: z.string().trim().min(1),
+  TAVILY_API_KEY: z.string().trim().default(''),
   IMPLEMENTER_MODEL: z.string().trim().min(1).default('gpt-6.2-sol'),
   ARIZE_TRACING_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   ARIZE_API_KEY: z.string().trim().default(''),

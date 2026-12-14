@@ -16,11 +16,36 @@ export const chatRequestSchema = z.object({
   }
 });
 
+export const sourceSchema = z.object({
+  id: z.number().int().positive(),
+  title: z.string(),
+  url: z.url().refine((value) => new URL(value).protocol === 'https:'),
+  fetchedAt: z.iso.datetime(),
+  evidence: z.enum(['snippet', 'page']),
+});
+
+export const researchStatusSchema = z.enum(['thinking', 'searching', 'reading', 'answering']);
+
 export const chatResponseSchema = z.object({
   message: z.object({ role: z.literal('assistant'), content: z.string().min(1) }),
   model: z.string(),
+  sources: z.array(sourceSchema).optional(),
+  warnings: z.array(z.string()).optional(),
 });
+
+export const chatEventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('status'), status: researchStatusSchema }),
+  z.object({ type: z.literal('result'), result: chatResponseSchema }),
+  z.object({ type: z.literal('error'), error: z.string() }),
+]);
 
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
 export type Message = ChatRequest['messages'][number];
 export type ChatResponse = z.infer<typeof chatResponseSchema>;
+export type Source = z.infer<typeof sourceSchema>;
+export type ResearchStatus = z.infer<typeof researchStatusSchema>;
+export type ChatEvent = z.infer<typeof chatEventSchema>;
+export type ReplyOptions = {
+  signal?: AbortSignal;
+  onStatus?: (status: ResearchStatus) => void;
+};

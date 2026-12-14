@@ -73,5 +73,6 @@ test('tracing is off by default and does not require Arize credentials', async (
   assert.equal(startTelemetry(config), undefined);
   const app = createApp(async () => { assert.fail('Health must not call the model'); });
   const response = await app.request('/api/health');
-  assert.deepEqual(await response.json(), { status: 'ok', tracingEnabled: false });
+  assert.deepEqual(await response.json(), { status: 'ok', tracingEnabled: false, researchEnabled: false });
+  assert.equal(config.TAVILY_API_KEY, '');
 });

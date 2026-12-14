@@ -1,15 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { chatRequestSchema, chatResponseSchema } from '../shared/chat';
-import type { Message } from '../shared/chat';
+import { chatRequestSchema } from '../shared/chat';
+import type { Message, ResearchStatus, Source } from '../shared/chat';
+import { readChatStream } from './chat-stream';
+
+type DisplayMessage = Message & { sources?: Source[]; warnings?: string[] };
+const statusLabels: Record<ResearchStatus, string> = {
+  thinking: 'Virgo is thinking', searching: 'Searching the web',
+  reading: 'Reading sources', answering: 'Putting the answer together',
+};
 
 export function App() {
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<DisplayMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [tracingEnabled, setTracingEnabled] = useState<boolean | null>(null);
+  const [researchEnabled, setResearchEnabled] = useState<boolean | null>(null);
+  const [status, setStatus] = useState<ResearchStatus>('thinking');
   const bottom = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -17,7 +26,10 @@ export function App() {
     const controller = new AbortController();
     void fetch('/api/health', { signal: controller.signal })
       .then((response) => response.json())
-      .then((health) => setTracingEnabled(typeof health.tracingEnabled === 'boolean' ? health.tracingEnabled : null))
+      .then((health) => {
+        setTracingEnabled(typeof health.tracingEnabled === 'boolean' ? health.tracingEnabled : null);
+        setResearchEnabled(typeof health.researchEnabled === 'boolean' ? health.researchEnabled : null);
+      })
       .catch(() => {});
     return () => controller.abort();
   }, []);
@@ -27,24 +39,25 @@ export function App() {
   async function send(event: FormEvent) {
     event.preventDefault();
     if (pending || !draft.trim()) return;
-    const next: Message[] = [...messages, { role: 'user', content: draft.trim() }];
-    const request = chatRequestSchema.safeParse({ sessionId, messages: next });
+    const next: DisplayMessage[] = [...messages, { role: 'user', content: draft.trim() }];
+    const request = chatRequestSchema.safeParse({ sessionId, messages: next.map(({ role, content }) => ({ role, content })) });
     if (!request.success) {
       setError('This conversation is getting long. Start a new one, or shorten your message.');
       return;
     }
     setPending(true);
+    setStatus('thinking');
     setError('');
     try {
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
         body: JSON.stringify(request.data),
-        signal: AbortSignal.timeout(70_000),
+        signal: AbortSignal.timeout(130_000),
       });
       if (!response.ok) throw new Error('Request failed');
-      const result = chatResponseSchema.parse(await response.json());
-      setMessages([...next, result.message]);
+      const result = await readChatStream(response, setStatus);
+      setMessages([...next, { ...result.message, sources: result.sources, warnings: result.warnings }]);
       setDraft('');
     } catch {
       setError('I couldn’t finish that reply. Your message is still here—please try again.');
@@ -83,7 +96,7 @@ export function App() {
               <h1>A thoughtful place<br />to start.</h1>
               <p className="intro">A decision to untangle, an idea to explore,<br className="desktop-break" /> or a question on your mind. Let’s work through it.</p>
               <div className="suggestions">
-                {['Help me think through a decision', 'Turn a big idea into a small first step'].map((suggestion) => (
+                {['Help me think through a decision', researchEnabled ? 'Help me research and compare my options' : 'Turn a big idea into a small first step'].map((suggestion) => (
                   <button key={suggestion} disabled={pending} onClick={() => { setDraft(suggestion); input.current?.focus(); }}>
                     {suggestion}<span aria-hidden="true">↗</span>
                   </button>
@@ -96,11 +109,23 @@ export function App() {
                 <article key={`${sessionId}-${i}`} className={`message ${message.role}`}>
                   <p className="message-author">{message.role === 'assistant' && <img className="author-mark" src="/brand/virgo-celestial.png" alt="" />}{message.role === 'user' ? 'YOU' : 'VIRGO'}</p>
                   <div className="message-content">{message.content}</div>
+                  {Boolean(message.sources?.length) && (
+                    <div className="sources" aria-label="Sources">
+                      <p>Sources</p>
+                      <ul>{message.sources!.map((source) => (
+                        <li key={source.id}>
+                          <a href={source.url} target="_blank" rel="noopener noreferrer">[{source.id}] {source.title || new URL(source.url).hostname} ↗</a>
+                          <span>{source.evidence === 'page' ? 'Page read' : 'Search snippet only'} · Retrieved {new Date(source.fetchedAt).toLocaleDateString()}</span>
+                        </li>
+                      ))}</ul>
+                    </div>
+                  )}
+                  {message.warnings?.map((warning) => <p className="research-warning" key={warning}>{warning}</p>)}
                 </article>
               ))}
             </section>
           )}
-          {pending && <p className="thinking" role="status">Virgo is thinking<span aria-hidden="true"> …</span></p>}
+          {pending && <p className="thinking" role="status">{statusLabels[status]}<span aria-hidden="true"> …</span></p>}
           <div ref={bottom} />
         </div>
         <div className="composer-area">
@@ -117,7 +142,7 @@ export function App() {
               }} />
             <div className="composer-bottom"><span>Enter to send · Shift + Enter for a new line</span><button className="send" type="submit" aria-label="Send message" disabled={pending || !draft.trim()}>↑</button></div>
           </form>
-          <p className="footnote">This early version can chat, but can’t browse or save conversations yet.<br />Messages are sent to OpenAI. {tracingEnabled === true ? 'Arize AX tracing is on.' : tracingEnabled === false ? 'Arize AX tracing is off.' : 'Checking tracing status…'}</p>
+          <p className="footnote">{researchEnabled === true ? 'Web research is on; queries and page URLs are sent to Tavily.' : researchEnabled === false ? 'Web research is off.' : 'Checking research status…'} Conversations aren’t saved.<br />Messages are sent to OpenAI. {tracingEnabled === true ? 'Arize AX tracing is on (including research inputs and results).' : tracingEnabled === false ? 'Arize AX tracing is off.' : 'Checking tracing status…'}</p>
         </div>
       </main>
     </div>
