@@ -1,5 +1,5 @@
-import { chatEventSchema } from '../shared/chat';
-import type { ChatResponse, ResearchStatus } from '../shared/chat';
+import { chatEventSchema } from '../../shared/chat';
+import type { ChatResponse, ResearchStatus } from '../../shared/chat';
 
 export async function readChatStream(
   response: Response,

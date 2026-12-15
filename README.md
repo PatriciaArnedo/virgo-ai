@@ -88,7 +88,12 @@ researched again when needed. Refresh clears the conversation.
 
 ## Read the code in this order
 
-1. `client/App.tsx`: the interface holds messages and sends `POST /api/chat`.
+1. `client/App.tsx`: the entry wrapper renders `components/ChatPage.tsx`, which
+   composes the sidebar, conversation, composer, and privacy notice. Each UI
+   component lives in its own file under `client/components/`.
+   `client/hooks/useChat.ts` owns conversation state with React `useState` and
+   sends `POST /api/chat`; `useServiceStatus.ts` reads service availability.
+   `client/network/readChatStream.ts` only parses response events from the network.
 2. `shared/chat.ts`: Zod schemas describe and validate the request/response.
 3. `server/app.ts`: Hono validates the request and handles success or failure.
 4. `server/chat.ts`: reads instructions and runs the bounded AI SDK tool loop.
@@ -143,9 +148,10 @@ npm test
 npm run build
 ```
 
-Tests cover conversation history, invalid/oversized requests, unsupported roles,
-provider errors, configuration errors, default tracing-off behavior, research
-budgets, source provenance, partial failures, streaming, and a mock-model tool loop.
+Automated tests focus on API spending limits and safety boundaries: bounded
+research, basic-tier requests, cancellation, input validation, safe Tavily errors,
+and URL restrictions. UI, streaming, and general plumbing are checked
+manually while the prototype evolves; comprehensive test coverage is not a goal.
 
 `npm run smoke` makes one **real, paid** model request using synthetic text. It
 honors `ARIZE_TRACING_ENABLED`; leave that false to run without exporting traces.

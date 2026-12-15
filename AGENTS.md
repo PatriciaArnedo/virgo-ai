@@ -20,6 +20,12 @@ It is not a runtime prompt for Virgo.
 ## Architecture
 
 - React + Vite frontend; Hono backend; AI SDK for model integration.
+- Keep App.tsx focused on entry-level composition. Give independent UI components
+  their own files and manage UI state with React hooks. Keep network parsing
+  separate from state and presentation; avoid custom action layers for simple state.
+- Name hook files `useSomething.ts` under `client/hooks/` and component files
+  `ComponentName.tsx` under `client/components/`. Give network utilities descriptive
+  function-based names under `client/network/`; they are not hooks.
 - Keep execution coordination in application code. Add an LLM orchestrator only
   when demonstrated needs justify it.
 - Add agent roles and revision loops only when their responsibilities, boundaries,
@@ -40,7 +46,11 @@ It is not a runtime prompt for Virgo.
 - Reuse credentials from other projects only with explicit user authorization.
   Keep key/space pairs and regions together. Confirm the destination and consent
   before enabling telemetry that exports conversation content.
-- Run type checks, build, and focused tests relevant to changed behavior.
+- Keep verification lightweight for a rapidly evolving personal prototype.
+  Retain focused automated checks for API spending limits and safety boundaries.
+  Do not add UI, streaming, or general plumbing tests by default; use type checks,
+  builds, and targeted manual checks instead. Discuss broader test coverage before
+  adding it, rather than making coverage a requirement for every feature.
 - Use synthetic text for live smoke checks. Clearly distinguish local tests,
   successful model calls, accepted trace exports, and verified AX trace arrival.
 - Keep local development servers on loopback. Agree on authentication, privacy,

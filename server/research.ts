@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { ResearchStatus, Source } from '../shared/chat';
 import type { ResearchProvider } from './tavily';
 
-export const RESEARCH_LIMITS = { searches: 3, pages: 6, calls: 6, steps: 6 } as const;
+export const RESEARCH_LIMITS = { searches: 3, pages: 6, calls: 6, steps: 6, durationMs: 85_000 } as const;
 
 export function publicWebUrl(value: string): string | undefined {
   if (value.length > 2_048) return;
@@ -29,13 +29,17 @@ export function createResearch(
   let calls = 0;
   const startedAt = Date.now();
 
+  function exhausted() {
+    return calls >= RESEARCH_LIMITS.calls || Date.now() - startedAt >= RESEARCH_LIMITS.durationMs;
+  }
+
   function fail(message: string): never {
     warnings.add(message);
     throw new Error(message);
   }
   function reserve() {
     signal.throwIfAborted();
-    if (calls >= RESEARCH_LIMITS.calls || Date.now() - startedAt >= 85_000) {
+    if (exhausted()) {
       fail('Research limit reached. Some details may remain unverified.');
     }
     calls++;
@@ -105,7 +109,7 @@ export function createResearch(
 
   return {
     tools,
-    exhausted: () => calls >= RESEARCH_LIMITS.calls || Date.now() - startedAt >= 85_000,
+    exhausted,
     finish(text: string) {
       const citedIds = new Set([...text.matchAll(/\[(\d+)\]/g)].map((match) => Number(match[1])));
       const allSources = [...sources.values()];
